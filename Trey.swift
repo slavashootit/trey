@@ -207,6 +207,10 @@ enum TrayLogic {
         check(WindowFit.above(CGRect(x: 0, y: 100, width: 400, height: 300), floor: 80, ceiling: 1410) == nil, "a window already above the tray stays")
         let lifted = WindowFit.above(CGRect(x: 12, y: 10, width: 200, height: 50), floor: 80, ceiling: 1410)
         check(lifted?.minY == 80 && lifted?.height == 50, "a short window slides up onto the tray")
+        let screen = CGRect(x: 0, y: 0, width: 2560, height: 1440)
+        check(WindowFit.covers(screen: screen, window: screen), "a fullscreen video covers the screen")
+        check(!WindowFit.covers(screen: screen, window: CGRect(x: 0, y: 70, width: 2560, height: 1340)), "a window parked above the tray is not fullscreen")
+        check(!WindowFit.covers(screen: screen, window: CGRect(x: 40, y: 40, width: 800, height: 600)), "an ordinary window is not fullscreen")
         check(BarLayout.iconGap == 0, "icons touch, like the system Dock")
         let plain = BarLayout.size(count: 4, icon: 40, maxWidth: 2500)
         let withOne = BarLayout.size(count: 4, icon: 40, maxWidth: 2500, extra: 1)
@@ -441,8 +445,10 @@ struct InsertMark: Equatable { var tier: Tier; var index: Int }
     }
 
     func refreshTrash() {
-        let full = Trash.hasItems()
-        if full != trashFull { trashFull = full }
+        Trash.poll { [weak self] full in
+            guard let self, full != self.trashFull else { return }
+            self.trashFull = full
+        }
     }
 
     func openTrash() {
@@ -453,6 +459,7 @@ struct InsertMark: Equatable { var tier: Tier; var index: Int }
         for url in urls {
             try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
         }
+        Trash.invalidate()
         refreshTrash()
     }
 
@@ -465,9 +472,13 @@ struct InsertMark: Equatable { var tier: Tier; var index: Int }
         alert.addButton(withTitle: "Скасувати")
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let items = (try? FileManager.default.contentsOfDirectory(at: Trash.folder, includingPropertiesForKeys: nil)) ?? []
-        for item in items { try? FileManager.default.removeItem(at: item) }
-        refreshTrash()
+        DispatchQueue.global(qos: .utility).async {
+            Trash.emptyViaFinder()
+            DispatchQueue.main.async {
+                Trash.invalidate()
+                self.refreshTrash()
+            }
+        }
     }
 
     func isRunning(_ path: String) -> Bool {
@@ -651,6 +662,13 @@ enum WindowFit {
         }
         return changed && f != frame ? f : nil
     }
+
+    /// A video (or a green-button space) fills the display. A window that already stops above the tray does not.
+    static func covers(screen: CGRect, window: CGRect) -> Bool {
+        let hit = window.intersection(screen)
+        guard !hit.isNull, hit.width > 0, hit.height > 0 else { return false }
+        return hit.width >= screen.width - 8 && hit.height >= screen.height - 24
+    }
 }
 
 enum Launch {
@@ -749,29 +767,80 @@ enum Launch {
         _ = try? event.sendEvent(options: [.noReply, .canInteract, .dontRecord], timeout: 1)
     }
 
-    /// Sit every window of this app on the top edge of the tray, the way the system Dock reserves its strip.
+    /// Sit every window of this app on the top edge of the tray.
     static func keepAboveTray(_ app: NSRunningApplication) {
+        guard let band = band() else { return }
+        lift(app, on: band.screen, floor: band.floor, ceiling: band.ceiling)
+    }
+
+    /// The whole strip beside the tray, across the display, stays empty. Fullscreen video is left alone.
+    static func reserveStrip(except pid: pid_t) {
+        ensureAccess()
+        guard AXIsProcessTrusted(), let band = band() else { return }
+        if videoCovers(band.screen, except: pid) { return }
+        for app in NSWorkspace.shared.runningApplications {
+            let id = app.processIdentifier
+            if id == pid || app.isTerminated || app.activationPolicy == .prohibited { continue }
+            lift(app, on: band.screen, floor: band.floor, ceiling: band.ceiling)
+        }
+    }
+
+    static func videoCovers(_ screen: NSScreen, except pid: pid_t) -> Bool {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return false }
+        let dockLevel = Int(CGWindowLevelForKey(.dockWindow))
+        let top = NSScreen.screens.first?.frame.maxY ?? 0
+        for info in list {
+            if (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid { continue }
+            let layer = (info[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0
+            // Notification Center and the menu bar also cover the display, on a higher layer.
+            // A YouTube video sits with normal windows, underneath the tray, which is why the tray was visible on top of it.
+            if layer < 0 || layer >= dockLevel { continue }
+            guard let quartz = quartzRect(info) else { continue }
+            let frame = CGRect(x: quartz.origin.x, y: top - quartz.origin.y - quartz.height, width: quartz.width, height: quartz.height)
+            if WindowFit.covers(screen: screen.frame, window: frame) { return true }
+        }
+        return false
+    }
+
+    private static func band() -> (screen: NSScreen, floor: CGFloat, ceiling: CGFloat)? {
         let tray = trayBounds()
-        guard tray.width > 40, tray.height > 20 else { return }
-        guard let screen = NSScreen.screens.first(where: { $0.frame.intersects(tray) }) else { return }
-        let floor = tray.maxY
-        let ceiling = screen.visibleFrame.maxY
+        guard tray.width > 40, tray.height > 20,
+              let screen = NSScreen.screens.first(where: { $0.frame.intersects(tray) }) else { return nil }
+        return (screen, tray.maxY, screen.visibleFrame.maxY)
+    }
+
+    private static func lift(_ app: NSRunningApplication, on screen: NSScreen, floor: CGFloat, ceiling: CGFloat) {
         let ax = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(ax, 0.2)
         var raw: CFTypeRef?
         guard AXUIElementCopyAttributeValue(ax, "AXWindows" as CFString, &raw) == .success,
               let windows = raw as? [AXUIElement] else { return }
         for window in windows {
-            guard let current = frame(of: window), current.intersects(screen.frame) else { continue }
+            var mini: CFTypeRef?
+            if AXUIElementCopyAttributeValue(window, "AXMinimized" as CFString, &mini) == .success,
+               (mini as? Bool) == true { continue }
+            guard let current = frame(of: window), current.intersects(screen.frame), current.height >= 80 else { continue }
+            if WindowFit.covers(screen: screen.frame, window: current) { continue }
             guard let fitted = WindowFit.above(current, floor: floor, ceiling: ceiling) else { continue }
             setFrame(fitted, of: window)
         }
     }
 
+    private static func quartzRect(_ info: [String: Any]) -> CGRect? {
+        guard let dict = info[kCGWindowBounds as String] as? NSDictionary,
+              let x = dict["X"] as? NSNumber,
+              let y = dict["Y"] as? NSNumber,
+              let w = dict["Width"] as? NSNumber,
+              let h = dict["Height"] as? NSNumber else { return nil }
+        return CGRect(x: x.doubleValue, y: y.doubleValue, width: w.doubleValue, height: h.doubleValue)
+    }
+
     private static var askedAccess = false
-    private static func ensureAccess() {
+    static func ensureAccess() {
         if AXIsProcessTrusted() { return }
         guard !askedAccess else { return }
         askedAccess = true
+        NSApp.activate(ignoringOtherApps: true)
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
     }
@@ -845,15 +914,86 @@ enum Trash {
         if let hit = cache[full] { return hit }
         let name = full ? "FullTrashIcon" : "TrashIcon"
         let path = "/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/\(name).icns"
-        let img = NSImage(contentsOfFile: path) ?? NSWorkspace.shared.icon(forFile: folder.path)
+        let img = NSImage(contentsOfFile: path) ?? NSImage()
         img.size = NSSize(width: 512, height: 512)
         cache[full] = img
         return img
     }
 
-    static func hasItems() -> Bool {
-        let items = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
-        return !items.isEmpty
+    private static let lock = NSLock()
+    private static var cachedFull = false
+    private static var known = false
+    private static var inflight = false
+    private static var last = Date.distantPast
+
+    /// `.Trash` is not readable without Full Disk Access, and a failed listing looked like an empty bin.
+    /// Finder's trash is the same list the user sees, including other disks.
+    static func poll(_ apply: @escaping (Bool) -> Void) {
+        lock.lock()
+        let busy = inflight
+        let due = Date().timeIntervalSince(last) > 2
+        let knownNow = known
+        let value = cachedFull
+        if !busy, due {
+            inflight = true
+            last = Date()
+        }
+        lock.unlock()
+        if knownNow { apply(value) }
+        guard !busy, due else { return }
+        DispatchQueue.global(qos: .utility).async {
+            let count = finderCount()
+            var next: Bool?
+            lock.lock()
+            inflight = false
+            if let count {
+                cachedFull = count > 0
+                known = true
+                next = cachedFull
+            } else {
+                last = Date().addingTimeInterval(-1.2)
+            }
+            lock.unlock()
+            if let next {
+                DispatchQueue.main.async { apply(next) }
+            }
+        }
+    }
+
+    static func invalidate() {
+        lock.lock()
+        last = .distantPast
+        lock.unlock()
+    }
+
+    private static func finderCount() -> Int? {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        task.arguments = ["-e", "tell application \"Finder\" to count of items of trash"]
+        let out = Pipe()
+        task.standardOutput = out
+        task.standardError = FileHandle.nullDevice
+        do { try task.run() } catch { return nil }
+        task.waitUntilExit()
+        let text = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard task.terminationStatus == 0, let count = Int(text) else { return nil }
+        return count
+    }
+
+    static func emptyViaFinder() {
+        let source = """
+        tell application "Finder"
+            set previous to warns before emptying of trash
+            set warns before emptying of trash to false
+            try
+                empty trash
+            end try
+            set warns before emptying of trash to previous
+        end tell
+        """
+        var error: NSDictionary?
+        NSAppleScript(source: source)?.executeAndReturnError(&error)
     }
 }
 
@@ -972,6 +1112,7 @@ struct TrashButton: View {
                     .resizable()
                     .interpolation(.high)
                     .frame(width: icon, height: icon)
+                    .id(store.trashFull)
                 Capsule()
                     .fill(Color.clear)
                     .frame(width: 4, height: 4)
@@ -1506,6 +1647,9 @@ final class TrayPanel: NSPanel {
     /// Screen-space center of the main row. While the side panel is open, `lockedMaxX` keeps the arrow still.
     var barCenter: CGFloat?
     var lockedMaxX: CGFloat?
+    var hidingForVideo = false
+    var lastReserve = Date.distantPast
+    var reserving = false
     var outsideClick: Any?
     var resizeMonitor: Any?
     var resizeDrag: (size: CGFloat, y: CGFloat)?
@@ -1596,10 +1740,12 @@ final class TrayPanel: NSPanel {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
-                self?.panel.orderFrontRegardless()
-                if self?.store.drawerOpen == true { self?.drawerPanel.orderFrontRegardless() }
-                self?.liftTip()
                 self?.fit()
+                if self?.hidingForVideo != true {
+                    self?.panel.orderFrontRegardless()
+                    if self?.store.drawerOpen == true { self?.drawerPanel.orderFrontRegardless() }
+                    self?.liftTip()
+                }
             }
         }
         DistributedNotificationCenter.default().addObserver(
@@ -1626,8 +1772,12 @@ final class TrayPanel: NSPanel {
             }
         }
         DockPrefs.claim()
+        Launch.ensureAccess()
         fit()
         DispatchQueue.main.async { self.fit(); self.show() }
+        Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.applyPresence() }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -1721,7 +1871,7 @@ final class TrayPanel: NSPanel {
         p.backgroundColor = .clear
         p.hasShadow = true
         p.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
-        p.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        p.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         p.hidesOnDeactivate = false
         p.isMovable = false
         p.becomesKeyOnlyIfNeeded = true
@@ -1800,8 +1950,37 @@ final class TrayPanel: NSPanel {
                 panel.animator().alphaValue = 1
             }
         }
+        applyPresence()
+        guard !hidingForVideo else { return }
         placeDrawer()
         liftTip()
+        guard !reserving, Date().timeIntervalSince(lastReserve) > 0.8 else { return }
+        lastReserve = Date()
+        reserving = true
+        let pid = getpid()
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            Launch.reserveStrip(except: pid)
+            DispatchQueue.main.async { self?.reserving = false }
+        }
+    }
+
+    /// YouTube-style fullscreen covers the display. The tray leaves, the way the Dock does, and comes back when the video does.
+    func applyPresence() {
+        guard panel != nil else { return }
+        let screen = panel.screen ?? Self.dockScreen()
+        let covered = screen.map { Launch.videoCovers($0, except: getpid()) } ?? false
+        if covered {
+            if panel.isVisible { panel.orderOut(nil) }
+            if drawerPanel?.isVisible == true { drawerPanel.orderOut(nil) }
+            if tipPanel?.isVisible == true { tipPanel.orderOut(nil) }
+            hidingForVideo = true
+            return
+        }
+        guard hidingForVideo else { return }
+        hidingForVideo = false
+        panel.alphaValue = 1
+        panel.orderFrontRegardless()
+        placeDrawer()
     }
 
     func placeDrawer() {
