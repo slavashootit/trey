@@ -380,6 +380,8 @@ struct InsertMark: Equatable { var tier: Tier; var index: Int }
     @Published var secondary: [String] = []
     @Published var askedAboutDock = false
     @Published var running: Set<String> = []
+    /// Open apps that are in neither list (e.g. Viber). They join the end of the row while open.
+    @Published var strangers: [String] = []
     @Published var frontmost: String?
     @Published var insert: InsertMark?
     @Published var pointerInside = false
@@ -440,6 +442,17 @@ struct InsertMark: Equatable { var tier: Tier; var index: Int }
         })
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         if ids != running { running = ids }
+        let known = Set((primary + secondary).compactMap { IconCache.bid($0) })
+        let own = Bundle.main.bundleIdentifier
+        var seen = Set<String>()
+        let found = NSWorkspace.shared.runningApplications.compactMap { app -> String? in
+            guard app.activationPolicy == .regular, !app.isTerminated,
+                  let id = app.bundleIdentifier, let url = app.bundleURL,
+                  id != own, id != "com.apple.finder", !known.contains(id),
+                  seen.insert(id).inserted else { return nil }
+            return url.path
+        }.sorted()
+        if found != strangers { strangers = found }
         if front != frontmost { frontmost = front }
         refreshTrash()
     }
@@ -488,7 +501,7 @@ struct InsertMark: Equatable { var tier: Tier; var index: Int }
 
     /// Hidden apps that are open right now. Their saved place stays in `secondary`.
     var promoted: [String] {
-        Array(TrayLogic.shown(primary: primary, secondary: secondary, open: isRunning).row.dropFirst(primary.count))
+        Array(TrayLogic.shown(primary: primary, secondary: secondary, open: isRunning).row.dropFirst(primary.count)) + strangers
     }
     var hidden: [String] {
         TrayLogic.shown(primary: primary, secondary: secondary, open: isRunning).hidden
@@ -884,7 +897,22 @@ enum Launch {
 enum IconCache {
     static let images = NSCache<NSString, NSImage>()
     static var bids: [String: String] = [:]
+    private static var stamps: [String: Date] = [:]
+
+    /// Another app can be installed over the same path (Telegram from the App Store replaced by
+    /// Telegram Desktop), so what we cached holds only while the bundle on disk is the same.
+    private static func refresh(_ path: String) {
+        let attrs = try? FileManager.default.attributesOfItem(atPath: path + "/Contents/Info.plist")
+        guard let stamp = attrs?[.creationDate] as? Date, let changed = attrs?[.modificationDate] as? Date else { return }
+        let latest = max(stamp, changed)
+        guard stamps[path] != latest else { return }
+        stamps[path] = latest
+        bids[path] = nil
+        images.removeObject(forKey: path as NSString)
+    }
+
     static func image(_ path: String) -> NSImage {
+        refresh(path)
         let key = path as NSString
         if let hit = images.object(forKey: key) { return hit }
         let img = NSWorkspace.shared.icon(forFile: path)
@@ -893,8 +921,12 @@ enum IconCache {
         return img
     }
     static func bid(_ path: String) -> String? {
+        refresh(path)
         if let b = bids[path] { return b }
-        guard let b = Bundle(url: URL(fileURLWithPath: path))?.bundleIdentifier else { return nil }
+        // Read the plist ourselves: Bundle keeps the first one it saw for a path.
+        let plist = NSDictionary(contentsOfFile: path + "/Contents/Info.plist")
+        guard let b = plist?["CFBundleIdentifier"] as? String
+                ?? Bundle(url: URL(fileURLWithPath: path))?.bundleIdentifier else { return nil }
         bids[path] = b
         return b
     }
