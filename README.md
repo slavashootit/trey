@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/img/icon.png" width="112" alt="Іконка Трея"></p>
 <h1 align="center">Трей</h1>
 <p align="center">Ряд програм унизу екрана замість системного Dock.<br>
-<a href="https://github.com/slavashootit/trey/releases/latest/download/Trey.dmg"><b>Завантажити для Mac</b></a> · <a href="#english">English</a></p>
+<a href="https://github.com/slavashootit/trey/releases/latest/download/Trey.dmg"><b>Завантажити для Mac</b></a> · <a href="https://slavashootit.github.io/trey/">Спробувати на сайті</a> · <a href="#english">English</a></p>
 
 ![Трей із відкритою бічною панеллю](docs/img/tray-uk.webp)
 
@@ -66,7 +66,7 @@ scripts/package.sh     # готує dist/Trey.dmg і dist/Trey.zip
 
 A row of apps at the bottom of the screen instead of the system Dock. The app is called «Трей», Ukrainian for “tray”, and its interface is in English unless your Mac is set to Ukrainian.
 
-[**Download for Mac**](https://github.com/slavashootit/trey/releases/latest/download/Trey.dmg)
+[**Download for Mac**](https://github.com/slavashootit/trey/releases/latest/download/Trey.dmg) · [Try it on the site](https://slavashootit.github.io/trey/en/)
 
 ![Tray with its drawer open](docs/img/tray-en.webp)
 
