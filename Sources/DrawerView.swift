@@ -5,7 +5,7 @@ import AppKit
     private let store: Store
     private let surface = Surface()
     private let stage = NSView()
-    private let title = NSTextField(labelWithString: "Другорядні")
+    private let title = NSTextField(labelWithString: L("Другорядні", "Drawer"))
     private let hint = NSTextField(labelWithString: "")
     private let countLabel = NSTextField(labelWithString: "")
     private let stepper = NSStepper()
@@ -61,20 +61,20 @@ import AppKit
         stepper.controlSize = .small
         stepper.target = self
         stepper.action = #selector(stepped)
-        stepper.setAccessibilityLabel("Кількість програм в основному ряду")
+        stepper.setAccessibilityLabel(L("Кількість програм в основному ряду", "Number of apps in the main row"))
         plus.isBordered = false
-        plus.image = NSImage(systemSymbolName: "plus", accessibilityDescription: "Додати програму")?
+        plus.image = NSImage(systemSymbolName: "plus", accessibilityDescription: L("Додати програму", "Add app"))?
             .withSymbolConfiguration(.init(pointSize: 13, weight: .semibold))
         plus.contentTintColor = .labelColor
         plus.target = self
         plus.action = #selector(add)
-        plus.setAccessibilityLabel("Додати програму")
+        plus.setAccessibilityLabel(L("Додати програму", "Add app"))
         [title, hint, countLabel, stepper, plus].forEach(addSubview)
         stage.layer?.addSublayer(foot)
         registerForDraggedTypes([.fileURL])
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Другорядні програми")
+        setAccessibilityLabel(L("Другорядні програми", "Apps in the drawer"))
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -113,8 +113,8 @@ import AppKit
         let total = max(1, store.primary.count + store.secondary.count)
         stepper.maxValue = Double(total)
         stepper.integerValue = store.primary.count
-        countLabel.stringValue = "В основному ряду: \(store.primary.count)"
-        hint.stringValue = store.secondary.isEmpty ? "Перетягни сюди програму" : "Усі відкриті й стоять у ряду"
+        countLabel.stringValue = L("В основному ряду: \(store.primary.count)", "In the row: \(store.primary.count)")
+        hint.stringValue = store.secondary.isEmpty ? L("Перетягни сюди програму", "Drag an app here") : L("Усі відкриті й стоять у ряду", "All of them are open, in the row")
         hint.isHidden = !shown.isEmpty || gap != nil
         effectiveAppearance.performAsCurrentDrawingAppearance {
             Motion.quietly { foot.backgroundColor = NSColor.separatorColor.cgColor }

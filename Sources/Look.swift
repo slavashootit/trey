@@ -3,13 +3,13 @@ import AppKit
 
 enum Look: String, CaseIterable {
     case capsule, glass, shelf
-    static let standard = Look.capsule
+    static let standard = Look.glass
 
     var title: String {
         switch self {
-        case .capsule: "Капсула"
-        case .glass: "Скло"
-        case .shelf: "Полиця"
+        case .capsule: L("Капсула", "Capsule")
+        case .glass: L("Скло", "Glass")
+        case .shelf: L("Полиця", "Shelf")
         }
     }
 

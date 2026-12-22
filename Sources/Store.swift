@@ -19,6 +19,7 @@ import AppKit
     var onChange: () -> Void = {}
     let keeper: WindowKeeper
 
+    private(set) var firstLaunch = false
     private var ids: [String: String] = [:]
     private var savedStamp: Date?
     /// nil in the demo: nothing is read from or written to the user's tray.
@@ -36,13 +37,19 @@ import AppKit
     }
 
     /// Demo and snapshots.
-    func fake(primary: [String], secondary: [String], icon: CGFloat, look: Look, badges: [String: String], trashFull: Bool) {
+    func fake(primary: [String], secondary: [String], icon: CGFloat, look: Look, badges: [String: String], trashFull: Bool, running: Set<String>? = nil) {
         self.primary = primary
         self.secondary = secondary
         self.iconSize = icon
         self.look = look
         self.badges = badges
         self.trashFull = trashFull
+        if let running {
+            frozen = true
+            self.running = running
+            strangers = []
+            frontmost = primary.first.flatMap(Apps.bid)
+        }
         refreshRunning(quiet: true)
         onChange()
     }
@@ -51,14 +58,17 @@ import AppKit
 
     private func load() {
         guard let file else { return }
-        guard FileManager.default.fileExists(atPath: file.path) else { return seed() }
+        guard FileManager.default.fileExists(atPath: file.path) else {
+            firstLaunch = true
+            return seed()
+        }
         if let saved = Self.read(file) {
             take(saved, from: file)
             keepCopy()
             return
         }
         // Present but broken: keep it aside, never overwrite it with a fresh layout.
-        setAside(file, "Відновлено попередній склад")
+        setAside(file, L("Відновлено попередній склад", "The previous layout was restored"))
         let backup = Self.backup(of: file)
         if let saved = Self.read(backup) { take(saved, from: backup) } else { seed() }
         save()
@@ -68,8 +78,8 @@ import AppKit
         let day = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])
         let aside = file.deletingLastPathComponent().appendingPathComponent("tray.broken-\(day)-\(Int(Date().timeIntervalSince1970) % 100_000).json")
         try? FileManager.default.copyItem(at: file, to: aside)
-        let note = "\(outcome). Файл із помилкою лежить поруч: \(aside.lastPathComponent)"
-        DispatchQueue.main.async { Alerts.tell("Файл зі складом трея пошкоджено", note) }
+        let note = L("\(outcome). Файл із помилкою лежить поруч: \(aside.lastPathComponent)", "\(outcome). The damaged file is next to it: \(aside.lastPathComponent)")
+        DispatchQueue.main.async { Alerts.tell(L("Файл зі складом трея пошкоджено", "The tray’s layout file is damaged"), note) }
     }
 
     /// Once per launch and before a wholesale change: the last layout known to be good.
@@ -107,7 +117,7 @@ import AppKit
     func reloadIfEdited() {
         guard let file, let now = Self.stamp(file), now != savedStamp else { return }
         savedStamp = now
-        guard let saved = Self.read(file) else { return setAside(file, "Трей лишив свій попередній склад") }
+        guard let saved = Self.read(file) else { return setAside(file, L("Трей лишив свій попередній склад", "The tray kept its previous layout")) }
         take(saved, from: file)
         refreshRunning(quiet: true)
         onChange()
@@ -148,7 +158,11 @@ import AppKit
 
     // MARK: what is open
 
+    /// Screenshots with made-up apps: what is really open does not matter.
+    private var frozen = false
+
     func refreshRunning(quiet: Bool = false) {
+        guard !frozen else { return }
         let apps = NSWorkspace.shared.runningApplications
         var open = Set<String>()
         for app in apps where app.activationPolicy != .prohibited { if let id = app.bundleIdentifier { open.insert(id) } }
@@ -225,7 +239,7 @@ import AppKit
                     self.refreshRunning()
                     guard let reason else { return }
                     self.landed(found)
-                    Alerts.tell("Не вдалося відкрити «\(Apps.name(found))»", reason)
+                    Alerts.tell(L("Не вдалося відкрити «\(Apps.name(found))»", "Couldn’t open “\(Apps.name(found))”"), reason)
                 }
             }
         }
@@ -244,7 +258,7 @@ import AppKit
         cfg.activates = true
         NSWorkspace.shared.open(files, withApplicationAt: URL(fileURLWithPath: path), configuration: cfg) { _, error in
             guard let reason = error?.localizedDescription else { return }
-            DispatchQueue.main.async { Alerts.tell("«\(Apps.name(path))» не відкриває це", reason) }
+            DispatchQueue.main.async { Alerts.tell(L("«\(Apps.name(path))» не відкриває це", "“\(Apps.name(path))” can’t open this"), reason) }
         }
     }
 
@@ -269,7 +283,7 @@ import AppKit
 
     private func askAboutMissing(_ path: String) {
         drawerOpen = false
-        Alerts.ask("«\(Apps.name(path))» не знайдено", "Програму видалено або перейменовано.", ["Прибрати з трея", "Вказати де…", "Скасувати"]) { pick in
+        Alerts.ask(L("«\(Apps.name(path))» не знайдено", "“\(Apps.name(path))” was not found"), L("Програму видалено або перейменовано.", "The app was deleted or renamed."), [L("Прибрати з трея", "Remove from Tray"), L("Вказати де…", "Locate…"), L("Скасувати", "Cancel")]) { pick in
             if pick == 0 { self.remove(path) }
             if pick == 1 { self.pick(.primary, replacing: path) }
         }
@@ -357,7 +371,7 @@ import AppKit
     func reseed() {
         reloadIfEdited()
         let s = DockRead.split()
-        guard !s.primary.isEmpty || !s.secondary.isEmpty else { return Alerts.tell("У Dock порожньо", "Склад трея лишився як був.") }
+        guard !s.primary.isEmpty || !s.secondary.isEmpty else { return Alerts.tell(L("У Dock порожньо", "The Dock is empty"), L("Склад трея лишився як був.", "The tray stays as it was.")) }
         save()
         keepCopy()
         (primary, secondary) = s
@@ -372,8 +386,8 @@ import AppKit
         panel.allowsMultipleSelection = old == nil
         panel.allowedContentTypes = [.application]
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        panel.prompt = old == nil ? "Додати" : "Вибрати"
-        panel.message = tier == .primary ? "Програми для основного ряду" : "Програми для бічної панелі"
+        panel.prompt = old == nil ? L("Додати", "Add") : L("Вибрати", "Choose")
+        panel.message = tier == .primary ? L("Програми для основного ряду", "Apps for the main row") : L("Програми для бічної панелі", "Apps for the drawer")
         panel.level = Alerts.level
         NSApp.activate(ignoringOtherApps: true)
         panel.begin { answer in
@@ -406,12 +420,12 @@ import AppKit
     func throwAway(_ urls: [URL]) {
         Trash.take(urls) { failed in
             self.checkTrash()
-            if !failed.isEmpty { Alerts.tell("Не вдалося перенести в кошик", failed.prefix(5).joined(separator: "\n")) }
+            if !failed.isEmpty { Alerts.tell(L("Не вдалося перенести в кошик", "Couldn’t move to the Trash"), failed.prefix(5).joined(separator: "\n")) }
         }
     }
 
     func emptyTrash() {
-        Alerts.ask("Очистити кошик?", "Файли з кошика буде видалено назавжди.", ["Очистити", "Скасувати"]) { pick in
+        Alerts.ask(L("Очистити кошик?", "Empty the Trash?"), L("Файли з кошика буде видалено назавжди.", "The files in the Trash will be deleted for good."), [L("Очистити", "Empty"), L("Скасувати", "Cancel")]) { pick in
             guard pick == 0 else { return }
             self.emptying = true
             Trash.empty {
@@ -427,7 +441,7 @@ import AppKit
     static let level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 3)
     private static var open: [NSAlert] = []
 
-    static func tell(_ title: String, _ text: String) { ask(title, text, ["Гаразд"]) { _ in } }
+    static func tell(_ title: String, _ text: String) { ask(title, text, [L("Гаразд", "OK")]) { _ in } }
 
     static func ask(_ title: String, _ text: String, _ buttons: [String], _ answer: @escaping @MainActor (Int) -> Void) {
         let a = NSAlert()
@@ -438,7 +452,7 @@ import AppKit
             b.tag = i
             b.target = Relay.shared
             b.action = #selector(Relay.press(_:))
-            if name == "Скасувати" { b.keyEquivalent = "\u{1b}" }
+            if name == L("Скасувати", "Cancel") { b.keyEquivalent = "\u{1b}" }
         }
         a.layout()
         Relay.shared.answers[ObjectIdentifier(a.window)] = { pick in

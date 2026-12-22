@@ -189,10 +189,11 @@ extension Task { func discard() {} }
             await pause(0.4)
         }
 
+        let look = store.look
         store.setLook(.shelf)
         await pause(0.2)
         check(bar.barOnScreen.minY == bar.window!.frame.minY, "the shelf stands on the edge")
-        store.setLook(.capsule)
+        store.setLook(look)
 
         for i in 0..<60 { store.place(first[i % first.count], to: i % 2 == 0 ? .primary : .secondary, index: i % 4) }
         await pause(0.8)

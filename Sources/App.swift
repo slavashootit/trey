@@ -51,6 +51,8 @@ final class TrayPanel: NSPanel {
     private var signals: [DispatchSourceSignal] = []
     private var pending: Set<String> = []
     private let badges = Badges()
+    private let updater = Updater(.init(repo: "slavashootit/trey", bundleID: "ua.slava.trey",
+                                        releaseCertificates: ["0acb1c46de74d11b11da98b935a0464cea574b0b"], assetSuffix: ".zip"))
     private var displays: [NSRect] = []
     private var dragCount = 0
     private var escape: Any?
@@ -63,7 +65,7 @@ final class TrayPanel: NSPanel {
         store = Store(file: demo == nil ? Store.main : nil, keeper: keeper)
         demo?.fill(store)
         bar = BarView(store: store)
-        panel = TrayPanel.make("Трей", level: 1)
+        panel = TrayPanel.make(L("Трей", "Tray"), level: 1)
         panel.contentView = bar
         bar.barMenu = { [weak self] in self?.mainMenu() ?? NSMenu() }
         bar.onSettled = { [weak self] in self?.settle() }
@@ -80,19 +82,34 @@ final class TrayPanel: NSPanel {
         menu.delegate = self
         status?.menu = menu
         status?.button?.image = AppIcon.menuImage()
-        status?.button?.toolTip = "Трей"
+        status?.button?.toolTip = L("Трей", "Tray")
 
         show()
         DockPrefs.claim()
         startGuard()
         catchSignals()
         observe()
-        askForAccess()
+        if store.firstLaunch { welcome() } else { askForAccess() }
         watchApps()
         Trash.repairWarning()
         store.checkTrash()
         readBadges()
         settle()
+        updater.onInstallFailed = { release, reason in
+            Alerts.ask(L("Не вдалося оновити Трей", "Couldn’t update Tray"), reason, [L("Сторінка релізу", "Release Page"), L("Закрити", "Close")]) {
+                if $0 == 0 { NSWorkspace.shared.open(release.page) }
+            }
+        }
+        updater.start()
+    }
+
+    /// The Dock has just disappeared. Say why, and how to get it back, before asking for anything.
+    func welcome() {
+        Alerts.ask(
+            L("Трей став на місце Dock", "Tray has taken the Dock’s place"),
+            L("Системний Dock сховано, поки Трей працює. Щоб повернути його, натисни значок трея вгорі екрана й вибери «Вийти».\n\nРешта твоїх програм лежить за стрілкою праворуч.\n\nДалі macOS попросить «Універсальний доступ»: з ним вікна не заходять під трей, а на іконках видно непрочитане.",
+              "The system Dock stays hidden while Tray runs. To bring it back, click the tray icon at the top of the screen and choose Quit.\n\nThe rest of your apps are behind the arrow on the right.\n\nNext, macOS will ask for Accessibility access. With it, windows stop above the tray and icons show unread counts."),
+            [L("Далі", "Continue")]) { [weak self] _ in if self?.demo == nil { self?.askForAccess() } }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -371,7 +388,7 @@ final class TrayPanel: NSPanel {
             view.onResize = { [weak self] in self?.fitDrawer() }
             view.onDragMoved = { [weak self] in self?.drag?.move() }
             view.onDragEnded = { [weak self] in self?.endDrag() }
-            let p = TrayPanel.make("Другорядні", level: 1)
+            let p = TrayPanel.make(L("Другорядні", "Drawer"), level: 1)
             p.contentView = view
             drawer = view
             drawerPanel = p
@@ -469,14 +486,23 @@ final class TrayPanel: NSPanel {
     private func mainMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        menu.addItem(ActionItem("Додати програму…") { [weak self] in self?.store.pick(.primary) })
+        if case .installing(let step) = updater.phase {
+            let item = NSMenuItem(title: step, action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            menu.addItem(item)
+            menu.addItem(.separator())
+        } else if let release = updater.available {
+            menu.addItem(ActionItem(L("Оновити до \(release.version)", "Update to \(release.version)")) { [weak self] in self?.updater.install() })
+            menu.addItem(.separator())
+        }
+        menu.addItem(ActionItem(L("Додати програму…", "Add App…")) { [weak self] in self?.store.pick(.primary) })
         let sizes = NSMenu()
-        for (name, size) in [("Малі", 32), ("Середні", 44), ("Великі", 56), ("Найбільші", 68)] as [(String, CGFloat)] {
+        for (name, size) in [(L("Малі", "Small"), 32), (L("Середні", "Medium"), 44), (L("Великі", "Large"), 56), (L("Найбільші", "Largest"), 68)] as [(String, CGFloat)] {
             let item = ActionItem(name) { [weak self] in self?.store.setIconSize(size) }
             item.state = store.iconSize == size ? .on : .off
             sizes.addItem(item)
         }
-        let size = NSMenuItem(title: "Розмір іконок", action: nil, keyEquivalent: "")
+        let size = NSMenuItem(title: L("Розмір іконок", "Icon Size"), action: nil, keyEquivalent: "")
         size.submenu = sizes
         menu.addItem(size)
         let looks = NSMenu()
@@ -485,37 +511,54 @@ final class TrayPanel: NSPanel {
             item.state = store.look == look ? .on : .off
             looks.addItem(item)
         }
-        let look = NSMenuItem(title: "Вигляд", action: nil, keyEquivalent: "")
+        let look = NSMenuItem(title: L("Вигляд", "Look"), action: nil, keyEquivalent: "")
         look.submenu = looks
         menu.addItem(look)
         menu.addItem(.separator())
-        menu.addItem(ActionItem(userHidden ? "Показати трей" : "Сховати трей") { [weak self] in
+        menu.addItem(ActionItem(userHidden ? L("Показати трей", "Show Tray") : L("Сховати трей", "Hide Tray")) { [weak self] in
             guard let self else { return }
             if self.userHidden { self.show() } else { self.hide() }
         })
         let dock = DockPrefs.hidden
-        menu.addItem(ActionItem(dock ? "Показати системний Dock" : "Сховати системний Dock") { [weak self] in
+        menu.addItem(ActionItem(dock ? L("Показати системний Dock", "Show System Dock") : L("Сховати системний Dock", "Hide System Dock")) { [weak self] in
             self?.dockShown = dock
             DockPrefs.setHidden(!dock)
             self?.soon("dock", after: 1.5) { self?.placePanel(); self?.settle() }
         })
-        let login = ActionItem("Запускати разом із Маком") { [weak self] in self?.toggleLogin() }
+        let login = ActionItem(L("Запускати разом із Маком", "Open at Login")) { [weak self] in self?.toggleLogin() }
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(login)
         if !AXIsProcessTrusted() {
-            menu.addItem(ActionItem("Дозволити рухати вікна…") { [weak self] in self?.askForAccess(force: true) })
+            menu.addItem(ActionItem(L("Дозволити рухати вікна…", "Allow Moving Windows…")) { [weak self] in self?.askForAccess(force: true) })
         }
         menu.addItem(.separator())
-        menu.addItem(ActionItem("Зібрати знову з Dock…") { [weak self] in
-            Alerts.ask("Зібрати трей із Dock?", "Поточний поділ на основні й другорядні заміниться програмами з системного Dock.", ["Зібрати", "Скасувати"]) {
+        menu.addItem(ActionItem(L("Зібрати знову з Dock…", "Rebuild from Dock…")) { [weak self] in
+            Alerts.ask(L("Зібрати трей із Dock?", "Rebuild the tray from the Dock?"), L("Поточний поділ на основні й другорядні заміниться програмами з системного Dock.", "The apps in the row and in the drawer will be replaced with those from the system Dock."), [L("Зібрати", "Rebuild"), L("Скасувати", "Cancel")]) {
                 if $0 == 0 { self?.store.reseed() }
             }
         })
+        menu.addItem(ActionItem(L("Перевірити оновлення", "Check for Updates")) { [weak self] in self?.checkForUpdates() })
         menu.addItem(.separator())
-        let quit = ActionItem("Вийти") { NSApp.terminate(nil) }
+        let quit = ActionItem(L("Вийти", "Quit")) { NSApp.terminate(nil) }
         quit.keyEquivalent = "q"
         menu.addItem(quit)
         return menu
+    }
+
+    private func checkForUpdates() {
+        Task {
+            await updater.check()
+            let version = "\(L("Трей", "Tray")) \(Updater.current)"
+            if let release = updater.available {
+                Alerts.ask(L("Є нова версія \(release.version)", "Version \(release.version) is available"), version, [L("Оновити", "Update"), L("Пізніше", "Later")]) {
+                    if $0 == 0 { self.updater.install() }
+                }
+            } else if let reason = updater.checkError {
+                Alerts.tell(L("Не вдалося перевірити оновлення", "Couldn’t check for updates"), reason)
+            } else {
+                Alerts.tell(L("У тебе остання версія", "You have the latest version"), version)
+            }
+        }
     }
 
     private func toggleLogin() {
@@ -528,7 +571,7 @@ final class TrayPanel: NSPanel {
                 if service.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
             }
         } catch {
-            Alerts.tell("Не вдалося змінити запуск", error.localizedDescription)
+            Alerts.tell(L("Не вдалося змінити запуск", "Couldn’t change the login setting"), error.localizedDescription)
         }
     }
 

@@ -26,17 +26,17 @@ cat > "$NEW/Contents/Info.plist" <<'PL'
   <key>CFBundleDisplayName</key><string>Трей</string>
   <key>CFBundleIdentifier</key><string>ua.slava.trey</string>
   <key>CFBundleExecutable</key><string>Trey</string>
-  <key>CFBundleDevelopmentRegion</key><string>uk</string>
-  <key>CFBundleLocalizations</key><array><string>uk</string></array>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array><string>uk</string><string>en</string></array>
   <key>CFBundleAllowMixedLocalizations</key><true/>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>2.0</string>
-  <key>CFBundleVersion</key><string>20</string>
+  <key>CFBundleVersion</key><string>21</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>NSSupportsAutomaticTermination</key><false/>
-  <key>NSAppleEventsUsageDescription</key><string>Щоб показувати, чи повний кошик, і очищати його, Трей питає Finder.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Tray asks Finder whether the Trash is full, and empties it for you.</string>
 </dict></plist>
 PL
 SIGN_ID="-"

@@ -2,19 +2,6 @@
 import AppKit
 
 enum DockRead {
-    /// Everyday apps. Anything else pinned in the Dock starts on the small row.
-    static let primaryNames: Set<String> = [
-        "Rustlift.app", "Telegram.app", "Grok Build.app", "Claude.app",
-        "Google Chrome.app", "Slack.app", "DaVinci Resolve.app",
-        "Blender.app", "Terminal.app",
-    ]
-
-    static func isPrimary(_ path: String) -> Bool {
-        let name = URL(fileURLWithPath: path).lastPathComponent
-        if primaryNames.contains(name) { return true }
-        return name.hasPrefix("Adobe Photoshop")
-    }
-
     static func apps() -> [String] {
         let url = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Preferences/com.apple.dock.plist")
@@ -34,13 +21,12 @@ enum DockRead {
         return paths
     }
 
+    /// The first ones in the Dock are the ones used most. The rest go to the drawer.
+    static let rowLength = 8
+
     static func split() -> (primary: [String], secondary: [String]) {
-        var primary: [String] = []
-        var secondary: [String] = []
-        for path in apps() where FileManager.default.fileExists(atPath: path) {
-            if isPrimary(path) { primary.append(path) } else { secondary.append(path) }
-        }
-        return (primary, secondary)
+        let found = apps().filter { FileManager.default.fileExists(atPath: $0) }
+        return (Array(found.prefix(rowLength)), Array(found.dropFirst(rowLength)))
     }
 }
 

@@ -67,7 +67,7 @@ import AppKit
         registerForDraggedTypes([.fileURL])
         setAccessibilityElement(true)
         setAccessibilityRole(.toolbar)
-        setAccessibilityLabel("Трей")
+        setAccessibilityLabel(L("Трей", "Tray"))
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -356,9 +356,9 @@ import AppKit
         let top = goal.maxY + 7
         switch hover {
         case .tile(let id): if let tile = tiles[id] { tip.show(Apps.name(id), x: goal.minX + tile.x.target, y: top, within: bounds) }
-        case .trash: tip.show("Кошик", x: goal.minX + slots.trash.midX, y: top, within: bounds)
-        case .arrow: if store.drawerOpen { tip.hide() } else { tip.show("Другорядні", x: goal.minX + slots.arrow.midX, y: top, within: bounds) }
-        case .handle: tip.show("Потягни вгору або вниз, щоб змінити розмір", x: goal.minX + slots.handle, y: top, within: bounds)
+        case .trash: tip.show(L("Кошик", "Trash"), x: goal.minX + slots.trash.midX, y: top, within: bounds)
+        case .arrow: if store.drawerOpen { tip.hide() } else { tip.show(L("Другорядні", "Drawer"), x: goal.minX + slots.arrow.midX, y: top, within: bounds) }
+        case .handle: tip.show(L("Потягни вгору або вниз, щоб змінити розмір", "Drag up or down to resize"), x: goal.minX + slots.handle, y: top, within: bounds)
         default: tip.hide()
         }
         if dragged != nil { tip.hide() }
@@ -584,16 +584,16 @@ import AppKit
             list.append(e)
         }
         func state(_ path: String) -> String? {
-            let open = store.isFront(path) ? "активна" : store.isRunning(path) ? "відкрита" : nil
-            let unread = store.badge(path).map { "непрочитаних: \($0)" }
+            let open = store.isFront(path) ? L("активна", "active") : store.isRunning(path) ? L("відкрита", "open") : nil
+            let unread = store.badge(path).map { L("непрочитаних: \($0)", "\($0) unread") }
             let parts = [open, unread].compactMap { $0 }
             return parts.isEmpty ? nil : parts.joined(separator: ", ")
         }
         for (path, r) in zip(pinned, gap == nil ? slots.pinned : []) + Array(zip(guests, slots.guests)) {
             add(Apps.name(path), state(path), r, { [weak self] in self?.store.open(path) }, menu: { [weak self] in self.map { TileMenu.build(path, store: $0.store) } })
         }
-        add("Другорядні", store.drawerOpen ? "відкрито" : "закрито", slots.arrow, { [weak self] in self?.store.drawerOpen.toggle() }, menu: { [weak self] in self?.barMenu() })
-        add("Кошик", store.trashFull ? "повний" : "порожній", slots.trash, { [weak self] in self?.store.openTrash() }, menu: { [weak self] in self.map { TileMenu.trash($0.store) } })
+        add(L("Другорядні", "Drawer"), store.drawerOpen ? L("відкрито", "open") : L("закрито", "closed"), slots.arrow, { [weak self] in self?.store.drawerOpen.toggle() }, menu: { [weak self] in self?.barMenu() })
+        add(L("Кошик", "Trash"), store.trashFull ? L("повний", "full") : L("порожній", "empty"), slots.trash, { [weak self] in self?.store.openTrash() }, menu: { [weak self] in self.map { TileMenu.trash($0.store) } })
         setAccessibilityChildren(list)
     }
 }

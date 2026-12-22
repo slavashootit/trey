@@ -8,7 +8,7 @@ import AppKit
     private let drawer: () -> DrawerView?
     private let ghost: NSPanel
     private let picture = NSImageView()
-    private let label = NSTextField(labelWithString: "Прибрати")
+    private let label = NSTextField(labelWithString: L("Прибрати", "Remove"))
     private let plate = NSView()
     private enum Goal: Equatable { case row(Int), side(Int), away, home }
     private var goal = Goal.home

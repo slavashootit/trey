@@ -60,9 +60,6 @@ enum LayoutEdit {
         check(LayoutEdit.index(at: 0, count: 4, icon: 40, gap: 10) == 0, "index start")
         check(LayoutEdit.index(at: 1000, count: 4, icon: 40, gap: 10) == 4, "index end")
         check(LayoutEdit.index(at: 45, count: 4, icon: 40, gap: 10) == 1, "index after first center")
-        check(DockRead.isPrimary("/Applications/Telegram.app"), "telegram")
-        check(DockRead.isPrimary("/Applications/Adobe Photoshop 2026/Adobe Photoshop 2026.app"), "photoshop")
-        check(!DockRead.isPrimary("/Applications/Topaz Video.app"), "topaz")
         TrayLogic.selftest(check)
         print("selftest ok")
     }

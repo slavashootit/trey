@@ -1,6 +1,8 @@
 // `Trey --demo …`: the real tray with made-up state, for screenshots and measurements.
 // Touches neither the system Dock, nor other windows, nor the user's saved tray.
 //   --look capsule|glass|shelf  --icon-size 44  --shot out.png  --drawer  --hover 2  --seconds 6
+//   --neutral  apps every Mac has, for public pictures
+//   --lang uk|en   --welcome  the first-launch note
 //   --light  light appearance
 //   --uitest  presses, drags and stretches everything and checks the result
 //   --screen 1 (index)  --script churn (keeps changing the row, for the memory test)
@@ -37,7 +39,18 @@ import AppKit
         screen = value("--screen").flatMap(Int.init).flatMap { screens.indices.contains($0) ? screens[$0] : nil }
     }
 
+    private var neutral: Bool { CommandLine.arguments.contains("--neutral") }
+
     func fill(_ store: Store) {
+        if neutral {
+            func system(_ names: [String]) -> [String] { names.map { "/System/Applications/\($0).app" }.filter(Apps.exists) }
+            let row = system(["Mail", "Messages", "Calendar", "Notes", "Photos", "Music", "Utilities/Terminal"])
+            let rest = system(["Maps", "Reminders", "Weather", "Podcasts", "Books", "Freeform", "Preview", "Calculator", "VoiceMemos", "Stickies", "Contacts",
+                               "TV", "Clock", "FaceTime", "TextEdit"])
+            let open = Set((Array(row.prefix(5)) + rest.filter { $0.hasSuffix("Maps.app") }).compactMap(Apps.bid))
+            store.fake(primary: row, secondary: rest, icon: size, look: look, badges: ["com.apple.mail": "12", "com.apple.MobileSMS": "3"], trashFull: false, running: open)
+            return
+        }
         let saved = (try? Data(contentsOf: Store.main)).flatMap { try? JSONDecoder().decode(Persisted.self, from: $0) }
         store.fake(primary: saved?.primary ?? ["/System/Applications/Utilities/Terminal.app"], secondary: saved?.secondary ?? [],
                    icon: size, look: look, badges: [:], trashFull: false)
@@ -48,11 +61,12 @@ import AppKit
         app.demoPanel.alphaValue = 1
         app.demoPanel.orderFrontRegardless()
         let store = app.demoStore
-        if let raw = Badges().now() {
+        if !neutral, let raw = Badges().now() {
             var byID: [String: String] = [:]
             for (path, label) in raw { if let id = Apps.bid(path) { byID[id] = label } }
             store.setBadges(byID)
         }
+        if CommandLine.arguments.contains("--welcome") { app.welcome() }
         if uitest { return Task { await UITest(app).run() }.discard() }
         if drawer { store.drawerOpen = true }
         if let hover, store.primary.indices.contains(hover) {
