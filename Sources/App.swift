@@ -46,7 +46,7 @@ final class TrayPanel: NSPanel {
     private var beat: Timer?
     private var beats = 0
     private var observers: [NSKeyValueObservation] = []
-    private var policies: [pid_t: NSKeyValueObservation] = [:]
+    private var known: Set<pid_t> = []
     private var clickMonitor: Any?
     private var signals: [DispatchSourceSignal] = []
     private var pending: Set<String> = []
@@ -236,17 +236,15 @@ final class TrayPanel: NSPanel {
     private func watchApps() {
         let apps = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }
         let alive = Set(apps.map(\.processIdentifier))
-        for app in apps where policies[app.processIdentifier] == nil {
-            let pid = app.processIdentifier
-            // Some apps become ordinary ones only after they start.
-            policies[pid] = app.observe(\.activationPolicy) { [weak self] _, _ in
-                DispatchQueue.main.async { MainActor.assumeIsolated { self?.appsChanged() } }
-            }
+        // Some apps become ordinary ones only after they start, so look again a little later. Never observe
+        // `activationPolicy` instead: AppKit frees the NSRunningApplication when the app quits, the observer
+        // outlives it, and the tray crashes (2.0 did, every few minutes).
+        if !alive.isSubset(of: known) {
+            soon("late", after: 1.5) { [weak self] in self?.appsChanged() }
+            soon("later", after: 5) { [weak self] in self?.appsChanged() }
         }
-        for pid in policies.keys where !alive.contains(pid) {
-            policies[pid] = nil
-            keeper.unwatch(pid)
-        }
+        for pid in known.subtracting(alive) { keeper.unwatch(pid) }
+        known = alive
         for app in apps where app.activationPolicy == .regular && app.processIdentifier != getpid() { keeper.watch(app.processIdentifier) }
     }
 
