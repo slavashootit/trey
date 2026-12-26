@@ -28,7 +28,7 @@
 
 1. Завантаж `Trey.dmg` і перетягни Трей в Applications.
 2. Платного сертифіката Apple в мене немає, тож macOS перепитає. Відкрий «Системні параметри», «Конфіденційність і безпека», і натисни «Все одно відкрити».
-3. Дозволь «Універсальний доступ». Без нього трей запускає програми, але не посуває вікна й не показує лічильників.
+3. Дозволь Трею рухати вікна. На macOS 27.3 і новіших натисни «+», вибери Трей, потім «Обійти засоби безпеки системи» й підтвердь попередження; на старіших увімкни його в списку. Попередження суворі, бо з цим дозволом програма може керувати всім Маком. Без нього трей запускає програми, але не посуває вікна й не показує лічильників.
 4. macOS ще спитає про доступ до Finder. Так Трей дізнається, чи повний кошик, і очищає його.
 
 Під час першого запуску Трей бере програми з твого Dock: перші вісім стають у ряд, решта в панель.
@@ -89,7 +89,7 @@ You need a Mac with Apple Silicon and macOS 14 or later. The Glass look is real 
 
 1. Download `Trey.dmg` and drag Трей to Applications.
 2. I don't have a paid Apple certificate, so macOS will ask twice. Open System Settings, Privacy & Security, and click Open Anyway.
-3. Allow Accessibility. Without it the tray opens apps but can't move windows or show unread counts.
+3. Let Tray move windows. On macOS 27.3 and later, click “+”, pick Трей, choose Override System Protections and confirm the warnings; on older versions, switch it on in the list. The warnings are strict because an app with this permission can control the whole Mac. Without it the tray opens apps but can't move windows or show unread counts.
 4. macOS will also ask about Finder. That is how Tray knows whether the Trash is full, and empties it.
 
 On first launch Tray takes the apps from your Dock: the first eight go to the row, the rest to the drawer.
