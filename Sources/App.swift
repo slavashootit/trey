@@ -107,8 +107,8 @@ final class TrayPanel: NSPanel {
     func welcome() {
         Alerts.ask(
             L("Трей став на місце Dock", "Tray has taken the Dock’s place"),
-            L("Системний Dock сховано, поки Трей працює. Щоб повернути його, натисни значок трея вгорі екрана й вибери «Вийти».\n\nРешта твоїх програм лежить за стрілкою праворуч.\n\nДалі macOS попросить «Універсальний доступ»: з ним вікна не заходять під трей, а на іконках видно непрочитане.",
-              "The system Dock stays hidden while Tray runs. To bring it back, click the tray icon at the top of the screen and choose Quit.\n\nThe rest of your apps are behind the arrow on the right.\n\nNext, macOS will ask for Accessibility access. With it, windows stop above the tray and icons show unread counts."),
+            L("Системний Dock сховано, поки Трей працює. Щоб повернути його, натисни значок трея вгорі екрана й вибери «Вийти».\n\nРешта твоїх програм лежить за стрілкою праворуч.\n\nДалі знадобиться дозвіл macOS: з ним вікна не заходять під трей, а на іконках видно непрочитане.",
+              "The system Dock stays hidden while Tray runs. To bring it back, click the tray icon at the top of the screen and choose Quit.\n\nThe rest of your apps are behind the arrow on the right.\n\nNext comes a macOS permission. With it, windows stop above the tray and icons show unread counts."),
             [L("Далі", "Continue")]) { [weak self] _ in if self?.demo == nil { self?.askForAccess() } }
     }
 
@@ -526,8 +526,10 @@ final class TrayPanel: NSPanel {
         let login = ActionItem(L("Запускати разом із Маком", "Open at Login")) { [weak self] in self?.toggleLogin() }
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(login)
-        if !AXIsProcessTrusted() {
-            menu.addItem(ActionItem(L("Дозволити рухати вікна…", "Allow Moving Windows…")) { [weak self] in self?.askForAccess(force: true) })
+        switch AppControl.access {
+        case .none: menu.addItem(ActionItem(L("Дозволити рухати вікна…", "Allow Moving Windows…")) { [weak self] in self?.askForAccess(byHand: true) })
+        case .chosenApps: menu.addItem(ActionItem(L("Рухати вікна всіх програм…", "Move Windows of All Apps…")) { [weak self] in self?.askForAccess(byHand: true) })
+        case .allApps: break
         }
         menu.addItem(.separator())
         menu.addItem(ActionItem(L("Зібрати знову з Dock…", "Rebuild from Dock…")) { [weak self] in
@@ -575,11 +577,33 @@ final class TrayPanel: NSPanel {
 
     // MARK: Accessibility permission
 
-    private func askForAccess(force: Bool = false) {
-        guard !AXIsProcessTrusted() else { return }
-        let key = "AXTrustedCheckOptionPrompt"
-        AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
-        waitForAccess()
+    private var waitingForAccess = false
+
+    /// `byHand`: from the menu. On its own the tray explains the 27.3 steps only once, not at every start.
+    private func askForAccess(byHand: Bool = false) {
+        let access = AppControl.access
+        guard access == .none || byHand else { return }
+        if access == .none, !waitingForAccess {
+            waitingForAccess = true
+            waitForAccess()
+        }
+        guard AppControl.needsGuide else { return byHand ? AppControl.openSettings() : AppControl.prompt() }
+        let explained = "explainedAccess"
+        guard byHand || !UserDefaults.standard.bool(forKey: explained) else { return }
+        UserDefaults.standard.set(true, forKey: explained)
+        guideToAccess(again: access == .chosenApps)
+    }
+
+    /// macOS 27.3 neither leads to the right list nor puts the app into it: say what to press there.
+    func guideToAccess(again: Bool) {
+        let name = AppControl.settingName
+        let first = again
+            ? L("Вибери Трей у списку, прибери його кнопкою «−» і додай знову кнопкою «+».", "Select Трей in the list, remove it with “−” and add it back with “+”.")
+            : L("Натисни «+» і вибери Трей.", "Click “+” and pick Трей.")
+        Alerts.ask(L("Дозволь Трею рухати вікна", "Let Tray move windows"),
+                   L("Відкриється розділ «\(name.uk)».\n\n1. \(first)\n2. Вибери «Обійти засоби безпеки системи». Якщо вибрати лише окремі програми, вікна решти заходитимуть під трей.\n3. Підтвердь попередження і введи пароль.\n\nmacOS так попереджає про кожну програму, що керує чужими вікнами. Трей лише посуває їх і читає лічильники на іконках.",
+                     "This opens “\(name.en)”.\n\n1. \(first)\n2. Choose Override System Protections. If you pick only some apps, windows of the others will slide under the tray.\n3. Confirm the warnings and enter your password.\n\nmacOS warns like this about every app that controls other apps’ windows. Tray only moves them and reads the counts on icons."),
+                   [L("Відкрити параметри", "Open Settings"), L("Пізніше", "Later")]) { if $0 == 0 { AppControl.openSettings() } }
     }
 
     /// The system does not say when the permission arrives.
@@ -587,6 +611,7 @@ final class TrayPanel: NSPanel {
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
             guard let self else { return }
             guard AXIsProcessTrusted() else { return self.waitForAccess() }
+            self.waitingForAccess = false
             self.watchApps()
             self.keeper.sweep()
             self.readBadges()

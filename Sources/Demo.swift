@@ -67,6 +67,7 @@ import AppKit
             store.setBadges(byID)
         }
         if CommandLine.arguments.contains("--welcome") { app.welcome() }
+        if CommandLine.arguments.contains("--access") { app.guideToAccess(again: false) }
         if uitest { return Task { await UITest(app).run() }.discard() }
         if drawer { store.drawerOpen = true }
         if let hover, store.primary.indices.contains(hover) {

@@ -61,6 +61,9 @@ enum LayoutEdit {
         check(LayoutEdit.index(at: 1000, count: 4, icon: 40, gap: 10) == 4, "index end")
         check(LayoutEdit.index(at: 45, count: 4, icon: 40, gap: 10) == 1, "index after first center")
         TrayLogic.selftest(check)
+        check(AppControl.resolve(trusted: true, allApps: false) == .chosenApps, "a grant for chosen apps is not a full one")
+        check(AppControl.resolve(trusted: true, allApps: nil) == .allApps, "before 27.3 the permission covers every app")
+        check(AppControl.resolve(trusted: false, allApps: nil) == .none, "no permission")
         print("selftest ok")
     }
 }
