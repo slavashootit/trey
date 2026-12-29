@@ -13,7 +13,7 @@
 - **Показує непрочитане.** Червоні лічильники Пошти, Telegram чи Slack видно просто на іконках.
 - **Відкриває файли.** Перетягни фото на іконку Photoshop. На кошик можна кинути файл або диск, щоб вийняти його.
 - **Ховається під час відео.** YouTube чи фільм на весь екран, і трея не видно. Згорнув відео, він повертається.
-- **Показує вікна програми.** Натисни іконку правою кнопкою і вибери потрібне, навіть якщо воно згорнуте.
+- **Показує вікна програми.** Натисни іконку правою кнопкою і вибери потрібне, навіть якщо воно згорнуте. Там само можна завершити програму, а якщо вона зависла, то й примусово.
 - **Міняє розмір і вигляд.** Потягни край ряду вгору або вниз. Виглядів три: «Скло», «Капсула» і «Полиця» на всю ширину екрана.
 
 ![Скло, капсула й полиця](docs/img/looks.webp)
@@ -76,7 +76,7 @@ With thirty apps in the Dock you hunt for the one you need. In Tray only the eve
 - **Unread counts** from Mail, Telegram or Slack show on the icons.
 - **Drop files on icons** to open them. Drop a file on the Trash, or a disk to eject it.
 - **It leaves for full-screen video**, then comes back.
-- **Right-click an icon** to pick one of the app's windows, even a minimized one.
+- **Right-click an icon** to pick one of the app's windows, even a minimized one, or to quit the app. If it hangs, Force Quit is right there.
 - **Drag the edge of the row** up or down to resize it. There are three looks: Glass, Capsule and a full-width Shelf.
 
 Drag icons to rearrange them, in the row or between the row and the drawer. Drag one upwards to remove it. The app itself stays on your Mac.
