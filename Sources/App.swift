@@ -601,8 +601,8 @@ final class TrayPanel: NSPanel {
             ? L("Вибери Трей у списку, прибери його кнопкою «−» і додай знову кнопкою «+».", "Select Трей in the list, remove it with “−” and add it back with “+”.")
             : L("Натисни «+» і вибери Трей.", "Click “+” and pick Трей.")
         Alerts.ask(L("Дозволь Трею рухати вікна", "Let Tray move windows"),
-                   L("Відкриється розділ «\(name.uk)».\n\n1. \(first)\n2. Вибери «Обійти засоби безпеки системи». Якщо вибрати лише окремі програми, вікна решти заходитимуть під трей.\n3. Підтвердь попередження і введи пароль.\n\nmacOS так попереджає про кожну програму, що керує чужими вікнами. Трей лише посуває їх і читає лічильники на іконках.",
-                     "This opens “\(name.en)”.\n\n1. \(first)\n2. Choose Override System Protections. If you pick only some apps, windows of the others will slide under the tray.\n3. Confirm the warnings and enter your password.\n\nmacOS warns like this about every app that controls other apps’ windows. Tray only moves them and reads the counts on icons."),
+                   L("Відкриється розділ «\(name.uk)».\n\n1. \(first)\n2. Натисни «Обхід системних захистів», а не «Оберіть програми». Якщо вибрати лише окремі програми, вікна решти заходитимуть під трей.\n3. Підтвердь попередження і введи пароль.\n\nmacOS так попереджає про кожну програму, що керує чужими вікнами. Трей лише посуває їх і читає лічильники на іконках.",
+                     "This opens “\(name.en)”.\n\n1. \(first)\n2. Click Override System Protections, not Choose Apps. If you pick only some apps, windows of the others will slide under the tray.\n3. Confirm the warnings and enter your password.\n\nmacOS warns like this about every app that controls other apps’ windows. Tray only moves them and reads the counts on icons."),
                    [L("Відкрити параметри", "Open Settings"), L("Пізніше", "Later")]) { if $0 == 0 { AppControl.openSettings() } }
     }
 

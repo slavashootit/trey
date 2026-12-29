@@ -31,8 +31,8 @@ cat > "$NEW/Contents/Info.plist" <<'PL'
   <key>CFBundleAllowMixedLocalizations</key><true/>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>2.0.2</string>
-  <key>CFBundleVersion</key><string>23</string>
+  <key>CFBundleShortVersionString</key><string>2.0.3</string>
+  <key>CFBundleVersion</key><string>24</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>NSSupportsAutomaticTermination</key><false/>
