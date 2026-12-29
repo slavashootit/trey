@@ -45,11 +45,8 @@ final class ActionItem: NSMenuItem {
         if app != nil {
             menu.addItem(.separator())
             menu.addItem(ActionItem(L("Завершити", "Quit")) { store.quit(path, force: false) })
-            // Like the Dock: only with Option held, so that unsaved work is not one slip away.
-            let force = ActionItem(L("Примусово завершити", "Force Quit")) { store.quit(path, force: true) }
-            force.isAlternate = true
-            force.keyEquivalentModifierMask = .option
-            menu.addItem(force)
+            // Always visible: a hung app ignores Quit, and nobody guesses to hold Option.
+            menu.addItem(ActionItem(L("Примусово завершити", "Force Quit")) { store.quit(path, force: true) })
         }
         menu.addItem(.separator())
         menu.addItem(ActionItem(L("Додати програму…", "Add App…")) { store.pick(.primary) })
